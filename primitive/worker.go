@@ -19,6 +19,7 @@ type Worker struct {
 	Rnd        *rand.Rand
 	Score      float64
 	Counter    int
+	Mirror     bool
 }
 
 func NewWorker(target *image.RGBA) *Worker {
@@ -89,20 +90,29 @@ func (worker *Worker) RandomState(t ShapeType, a int) *State {
 	default:
 		return worker.RandomState(ShapeType(worker.Rnd.Intn(8)+1), a)
 	case ShapeTypeTriangle:
-		return NewState(worker, NewRandomTriangle(worker), a)
+		return NewState(worker, worker.mirror(NewRandomTriangle(worker)), a)
 	case ShapeTypeRectangle:
-		return NewState(worker, NewRandomRectangle(worker), a)
+		return NewState(worker, worker.mirror(NewRandomRectangle(worker)), a)
 	case ShapeTypeEllipse:
-		return NewState(worker, NewRandomEllipse(worker), a)
+		return NewState(worker, worker.mirror(NewRandomEllipse(worker)), a)
 	case ShapeTypeCircle:
-		return NewState(worker, NewRandomCircle(worker), a)
+		return NewState(worker, worker.mirror(NewRandomCircle(worker)), a)
 	case ShapeTypeRotatedRectangle:
-		return NewState(worker, NewRandomRotatedRectangle(worker), a)
+		return NewState(worker, worker.mirror(NewRandomRotatedRectangle(worker)), a)
 	case ShapeTypeQuadratic:
-		return NewState(worker, NewRandomQuadratic(worker), a)
+		return NewState(worker, worker.mirror(NewRandomQuadratic(worker)), a)
 	case ShapeTypeRotatedEllipse:
-		return NewState(worker, NewRandomRotatedEllipse(worker), a)
+		return NewState(worker, worker.mirror(NewRandomRotatedEllipse(worker)), a)
 	case ShapeTypePolygon:
-		return NewState(worker, NewRandomPolygon(worker, 4, false), a)
+		return NewState(worker, worker.mirror(NewRandomPolygon(worker, 4, false)), a)
 	}
+}
+
+// mirror wraps the shape with its vertical-axis reflection when mirror
+// mode is enabled, and returns it unchanged otherwise.
+func (worker *Worker) mirror(shape Shape) Shape {
+	if worker.Mirror {
+		return NewMirroredShape(shape, worker.W)
+	}
+	return shape
 }

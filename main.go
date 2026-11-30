@@ -28,6 +28,7 @@ var (
 	Workers    int
 	Nth        int
 	Repeat     int
+	Mirror     bool
 	V, VV      bool
 )
 
@@ -73,6 +74,7 @@ func init() {
 	flag.IntVar(&Workers, "j", 0, "number of parallel workers (default uses all cores)")
 	flag.IntVar(&Nth, "nth", 1, "save every Nth frame (put \"%d\" in path)")
 	flag.IntVar(&Repeat, "rep", 0, "add N extra shapes per iteration with reduced search")
+	flag.BoolVar(&Mirror, "mirror", false, "commit each shape together with its vertical-axis reflection")
 	flag.BoolVar(&V, "v", false, "verbose")
 	flag.BoolVar(&VV, "vv", false, "very verbose")
 }
@@ -154,6 +156,7 @@ func main() {
 
 	// run algorithm
 	model := primitive.NewModel(input, bg, OutputSize, Workers)
+	model.Mirror = Mirror
 	primitive.Log(1, "%d: t=%.3f, score=%.6f\n", 0, 0.0, model.Score)
 	start := time.Now()
 	frame := 0

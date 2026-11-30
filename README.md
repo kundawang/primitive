@@ -45,6 +45,7 @@ Small input images should be used (like 256x256px). You don't need the detail an
 | `a` | 128 | color alpha (use `0` to let the algorithm choose alpha for each shape) |
 | `bg` | avg | starting background color (hex) |
 | `j` | 0 | number of parallel workers (default uses all cores) |
+| `mirror` | off | commit each shape together with its vertical-axis reflection (keeps the result left-right symmetric) |
 | `v` | off | verbose output |
 | `vv` | off | very verbose output |
 
