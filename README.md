@@ -45,8 +45,38 @@ Small input images should be used (like 256x256px). You don't need the detail an
 | `a` | 128 | color alpha (use `0` to let the algorithm choose alpha for each shape) |
 | `bg` | avg | starting background color (hex) |
 | `j` | 0 | number of parallel workers (default uses all cores) |
+| `score` | `rgb` | objective function: `rgb` (legacy RMS channel error) or `lab` (perceptual CIE L\*a\*b\* DeltaE76) |
 | `v` | off | verbose output |
 | `vv` | off | very verbose output |
+
+### Scoring Modes
+
+The default `rgb` mode is unchanged: candidates are ranked by the RMS of the
+squared 8-bit R/G/B/A differences. Its output is byte-identical to earlier
+releases.
+
+`-score lab` switches every decision to a fixed perceptual definition so the
+optimizer chases visible color differences rather than numerically large but
+imperceptible channel noise:
+
+* sRGB inputs are converted to CIE L\*a\*b\* under the D65 reference white
+  (fixed matrix and white-point constants, see `primitive/score.go`);
+* the per-pixel error is the CIE76 color difference
+  `DeltaE*ab = sqrt(dL^2 + da^2 + db^2)`, reported as its RMS over all pixels;
+* one objective function is shared by full-image scoring, incremental
+  scoring, best-color estimation and the final committed score, so they can
+  never disagree;
+* (semi-)transparent target pixels are first composited over the opaque
+  background color using the renderer's exact integer source-over arithmetic,
+  which makes fully transparent pixels score zero against the background and
+  keeps the rule identical at image edges and under partial antialiasing;
+* the definition is deterministic: the same candidate always gets the same
+  score regardless of worker count or image tiling (the search itself still
+  uses randomized shape proposals, as in `rgb` mode).
+
+The hand-calculated fixture and the independently re-derivable numbers behind
+these guarantees live in `primitive/score_test.go` and
+`scripts/lab_reference.py` (stdlib-only Python, run with `python3 -S`).
 
 ### Output Formats
 

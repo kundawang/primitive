@@ -20,9 +20,18 @@ type Model struct {
 	Colors     []Color
 	Scores     []float64
 	Workers    []*Worker
+	ScoreMode  ScoreMode
+	Scorer     Scorer
 }
 
 func NewModel(target image.Image, background Color, size, numWorkers int) *Model {
+	return NewModelWithScoreMode(target, background, size, numWorkers, ScoreModeRGB)
+}
+
+// NewModelWithScoreMode is the full constructor: the supplied ScoreMode
+// selects one objective function shared by the initial full score, every
+// worker's candidate evaluation and each committed shape.
+func NewModelWithScoreMode(target image.Image, background Color, size, numWorkers int, mode ScoreMode) *Model {
 	w := target.Bounds().Size().X
 	h := target.Bounds().Size().Y
 	aspect := float64(w) / float64(h)
@@ -45,10 +54,20 @@ func NewModel(target image.Image, background Color, size, numWorkers int) *Model
 	model.Background = background
 	model.Target = imageToRGBA(target)
 	model.Current = uniformRGBA(target.Bounds(), background.NRGBA())
-	model.Score = differenceFull(model.Target, model.Current)
+	model.ScoreMode = mode
+	// The canvas is initialized opaquely (uniformRGBA fills with the
+	// background's NRGBA, alpha ignored against the zeroed image), so the
+	// flattening backdrop uses the background RGB at full opacity.
+	backdrop := background
+	backdrop.A = 255
+	// One scorer instance for the model's own commits; each worker clones it
+	// to get private memo caches while sharing the exact same definition
+	// (target cache, backdrop and color-difference formula).
+	model.Scorer = NewScorer(mode, model.Target, backdrop)
+	model.Score = model.Scorer.Full(model.Target, model.Current)
 	model.Context = model.newContext()
 	for i := 0; i < numWorkers; i++ {
-		worker := NewWorker(model.Target)
+		worker := NewWorkerWithScorer(model.Target, cloneScorer(model.Scorer, model.Target, backdrop))
 		model.Workers = append(model.Workers, worker)
 	}
 	return model
@@ -103,9 +122,9 @@ func (model *Model) SVG() string {
 func (model *Model) Add(shape Shape, alpha int) {
 	before := copyRGBA(model.Current)
 	lines := shape.Rasterize()
-	color := computeColor(model.Target, model.Current, lines, alpha)
+	color := model.Scorer.BestColor(model.Target, model.Current, lines, alpha)
 	drawLines(model.Current, color, lines)
-	score := differencePartial(model.Target, before, model.Current, model.Score, lines)
+	score := model.Scorer.Partial(model.Target, before, model.Current, model.Score, lines)
 
 	model.Score = score
 	model.Shapes = append(model.Shapes, shape)

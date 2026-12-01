@@ -19,9 +19,20 @@ type Worker struct {
 	Rnd        *rand.Rand
 	Score      float64
 	Counter    int
+	Scorer     Scorer
 }
 
 func NewWorker(target *image.RGBA) *Worker {
+	return NewWorkerWithScorer(target, NewScorer(ScoreModeRGB, target, Color{255, 255, 255, 255}))
+}
+
+// NewWorkerWithScorer builds a worker whose candidate evaluation, color
+// estimation and incremental scoring all use the supplied objective function.
+// Lab scorers carry per-worker memo caches; to keep those caches free of
+// locking and data races, each worker receives an independent scorer instance
+// with identical mathematical contents (same target cache, backdrop and
+// color-difference definition), never a shared pointer.
+func NewWorkerWithScorer(target *image.RGBA, scorer Scorer) *Worker {
 	w := target.Bounds().Size().X
 	h := target.Bounds().Size().Y
 	worker := Worker{}
@@ -33,7 +44,18 @@ func NewWorker(target *image.RGBA) *Worker {
 	worker.Lines = make([]Scanline, 0, 4096) // TODO: based on height
 	worker.Heatmap = NewHeatmap(w, h)
 	worker.Rnd = rand.New(rand.NewSource(time.Now().UnixNano()))
+	worker.Scorer = scorer
 	return &worker
+}
+
+// cloneScorer returns a scorer mathematically identical to scorer but with
+// private memoization state, so parallel workers never share mutable caches.
+// RGB scorers are stateless and returned as-is.
+func cloneScorer(scorer Scorer, target *image.RGBA, backdrop Color) Scorer {
+	if scorer.Mode() == ScoreModeLab {
+		return NewScorer(ScoreModeLab, target, backdrop)
+	}
+	return NewScorer(ScoreModeRGB, target, backdrop)
 }
 
 func (worker *Worker) Init(current *image.RGBA, score float64) {
@@ -47,10 +69,10 @@ func (worker *Worker) Energy(shape Shape, alpha int) float64 {
 	worker.Counter++
 	lines := shape.Rasterize()
 	// worker.Heatmap.Add(lines)
-	color := computeColor(worker.Target, worker.Current, lines, alpha)
+	color := worker.Scorer.BestColor(worker.Target, worker.Current, lines, alpha)
 	copyLines(worker.Buffer, worker.Current, lines)
 	drawLines(worker.Buffer, color, lines)
-	return differencePartial(worker.Target, worker.Current, worker.Buffer, worker.Score, lines)
+	return worker.Scorer.Partial(worker.Target, worker.Current, worker.Buffer, worker.Score, lines)
 }
 
 func (worker *Worker) BestHillClimbState(t ShapeType, a, n, age, m int) *State {

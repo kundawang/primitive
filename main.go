@@ -28,6 +28,7 @@ var (
 	Workers    int
 	Nth        int
 	Repeat     int
+	Score      string
 	V, VV      bool
 )
 
@@ -73,6 +74,7 @@ func init() {
 	flag.IntVar(&Workers, "j", 0, "number of parallel workers (default uses all cores)")
 	flag.IntVar(&Nth, "nth", 1, "save every Nth frame (put \"%d\" in path)")
 	flag.IntVar(&Repeat, "rep", 0, "add N extra shapes per iteration with reduced search")
+	flag.StringVar(&Score, "score", "rgb", "scoring mode: rgb (legacy RMS channel error) or lab (CIE L*a*b* DeltaE76)")
 	flag.BoolVar(&V, "v", false, "verbose")
 	flag.BoolVar(&VV, "vv", false, "very verbose")
 }
@@ -100,6 +102,10 @@ func main() {
 	}
 	if len(Configs) == 0 {
 		ok = errorMessage("ERROR: number argument required")
+	}
+	scoreMode, valid := primitive.ParseScoreMode(Score)
+	if !valid {
+		ok = errorMessage(fmt.Sprintf("ERROR: invalid score mode %q (use rgb or lab)", Score))
 	}
 	if len(Configs) == 1 {
 		Configs[0].Mode = Mode
@@ -153,7 +159,8 @@ func main() {
 	}
 
 	// run algorithm
-	model := primitive.NewModel(input, bg, OutputSize, Workers)
+	model := primitive.NewModelWithScoreMode(input, bg, OutputSize, Workers, scoreMode)
+	primitive.Log(1, "score mode: %s\n", scoreMode.String())
 	primitive.Log(1, "%d: t=%.3f, score=%.6f\n", 0, 0.0, model.Score)
 	start := time.Now()
 	frame := 0
